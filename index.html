@@ -13,7 +13,7 @@
 </head>
 <body>
   <main id="game" aria-label="Rainy Day cozy house game">
-    <canvas id="scene"></canvas>
+    <canvas id="scene" aria-label="First-person view of the rainy house"></canvas>
     <div class="vignette"></div>
     <header class="topbar">
       <div class="brand"><span class="brand-icon">✳</span><div><strong>RAINY DAY</strong><small>little home, slow evening</small></div></div>
@@ -24,7 +24,7 @@
       <h1>Come in<br/><em>from the rain.</em></h1>
       <p>The kettle is waiting. Make yourself at home.</p>
       <button id="startButton" class="primary"><span>Step inside</span><span>↗</span></button>
-      <div class="intro-foot"><span>WASD to wander</span><i></i><span>E to interact</span></div>
+      <div class="intro-foot"><span>WASD / arrows to move</span><i></i><span>Drag to look</span></div>
     </section>
     <aside class="quest" id="quest" aria-live="polite">
       <div class="quest-head"><span class="eyebrow">YOUR EVENING</span><span class="progress" id="progress">0 / 3</span></div>
@@ -41,7 +41,8 @@
     <div class="toast" id="toast"></div>
     <div class="controls" id="controls"><div class="keys"><kbd>W</kbd><div><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div></div><span>MOVE</span><i></i><kbd class="key-e">E</kbd><span>INTERACT</span><i></i><span class="drag-icon">↔</span><span>LOOK AROUND</span></div>
     <div class="side-tools"><button id="soundButton" aria-label="Toggle rain ambience" title="Rain ambience">♫</button><button id="lightButton" aria-label="Toggle warm lights" title="Toggle lights">☼</button><button id="resetButton" aria-label="Reset view" title="Reset view">⟳</button></div>
-    <div class="mobile-pad" id="mobilePad"><button data-dir="up">↑</button><div><button data-dir="left">←</button><button data-dir="down">↓</button><button data-dir="right">→</button></div></div>
+    <div class="mobile-pad" id="mobilePad"><button data-dir="up" aria-label="Move forward">↑</button><div><button data-dir="left" aria-label="Move left">←</button><button data-dir="down" aria-label="Move backward">↓</button><button data-dir="right" aria-label="Move right">→</button></div></div>
+    <button class="interact-button" id="interactButton" aria-label="Interact with nearby object">E</button>
     <div class="finish-card" id="finishCard"><span class="finish-spark">✦</span><span class="eyebrow">EVENING, SETTLED</span><h2>Nothing left to do<br/><em>but listen to the rain.</em></h2><p>Your tea is warm. The little house is yours.</p><button id="playAgain">Stay a little longer <span>↗</span></button></div>
     <div class="loading" id="loading"><span class="loader"></span><span>Warming the little house…</span></div>
   </main>

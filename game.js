@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 const $ = s => document.querySelector(s);
 const canvas = $('#scene');
@@ -8,10 +7,20 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x172326);
 scene.fog = new THREE.FogExp2(0x182528, 0.018);
 
-const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 90);
-camera.position.set(11.8, 12.5, 15.5);
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 90);
+let yaw = 0;
+let pitch = -0.035;
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+} catch (error) {
+  console.error('Rainy Day could not initialize WebGL:', error);
+  const loadingMessage = document.querySelector('#loading span:last-child');
+  if (loadingMessage) loadingMessage.textContent = 'This browser could not start 3D graphics. Try a browser with WebGL enabled.';
+  document.querySelector('#loading')?.classList.add('error');
+  throw error;
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -20,14 +29,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.12;
 
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.25, 0);
-controls.enableDamping = true;
-controls.dampingFactor = 0.06;
-controls.minDistance = 8;
-controls.maxDistance = 27;
-controls.maxPolarAngle = Math.PI * 0.48;
-controls.update();
+camera.rotation.order = 'YXZ';
 
 const mat = (color, roughness = 0.8, metalness = 0) =>
   new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -242,6 +244,8 @@ const legs = [];
 for (const x of [-0.14, 0.14]) {
   legs.push(cyl('trouser leg', 0.105, 0.12, 0.43, mat(0x534b43, 0.91), [x, 0.28, 0], player, 10));
 }
+// Keep the traveler as a movement anchor; the camera now occupies their eyes.
+player.visible = false;
 
 // Quest data
 const goals = { mug: false, tea: false, honey: false, brewed: false, rested: false };
@@ -296,27 +300,36 @@ function updateQuest() {
 
 function makeRainAmbience() {
   if (audioContext) return;
-  audioContext = new (window.AudioContext || window.webkitAudioContext)();
-  const length = audioContext.sampleRate * 2;
-  const buffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
-  const data = buffer.getChannelData(0);
-  let last = 0;
-  for (let i = 0; i < length; i++) {
-    last = last * 0.985 + (Math.random() * 2 - 1) * 0.015;
-    data[i] = last * 1.7;
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) throw new Error('Web Audio is unavailable');
+    audioContext = new AudioContextClass();
+    const length = audioContext.sampleRate * 2;
+    const buffer = audioContext.createBuffer(1, length, audioContext.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < length; i++) {
+      last = last * 0.985 + (Math.random() * 2 - 1) * 0.015;
+      data[i] = last * 1.7;
+    }
+    const source = audioContext.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+    rainGain = audioContext.createGain();
+    rainGain.gain.value = soundEnabled ? 0.06 : 0;
+    source.connect(rainGain).connect(audioContext.destination);
+    source.start();
+  } catch (error) {
+    console.warn('Rain ambience is unavailable; continuing without audio.', error);
+    soundEnabled = false;
+    $('#soundButton').classList.remove('active');
   }
-  const source = audioContext.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  rainGain = audioContext.createGain();
-  rainGain.gain.value = soundEnabled ? 0.06 : 0;
-  source.connect(rainGain).connect(audioContext.destination);
-  source.start();
 }
 
 function chime() {
   if (!soundEnabled) return;
   makeRainAmbience();
+  if (!audioContext) return;
   if (audioContext.state === 'suspended') audioContext.resume();
   const osc = audioContext.createOscillator();
   const gain = audioContext.createGain();
@@ -372,9 +385,10 @@ function interact() {
 }
 
 function resetView() {
-  camera.position.set(11.8, 12.5, 15.5);
-  controls.target.set(0, 1.25, 0);
-  controls.update();
+  yaw = 0;
+  pitch = -0.035;
+  camera.position.set(player.position.x, 1.62, player.position.z);
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
 }
 
 function resetGame() {
@@ -391,9 +405,9 @@ function resetGame() {
 }
 
 $('#startButton').addEventListener('click', () => {
+  if (started) return;
   started = true;
-  intro.classList.add('hidden');
-  quest.classList.add('visible');
+  document.body.classList.add('playing');
   makeRainAmbience();
   chime();
 });
@@ -424,14 +438,51 @@ window.addEventListener('keydown', event => {
 });
 window.addEventListener('keyup', event => { keys[event.code] = false; });
 
+$('#interactButton').addEventListener('pointerdown', event => {
+  event.preventDefault();
+  interact();
+});
+
 for (const button of document.querySelectorAll('#mobilePad button')) {
   const dir = button.dataset.dir;
-  button.addEventListener('pointerdown', event => { event.preventDefault(); touchDirs.add(dir); });
-  const end = event => { event.preventDefault(); touchDirs.delete(dir); };
+  button.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    button.setPointerCapture(event.pointerId);
+    touchDirs.add(dir);
+  });
+  const end = event => {
+    event.preventDefault();
+    touchDirs.delete(dir);
+  };
   button.addEventListener('pointerup', end);
   button.addEventListener('pointercancel', end);
-  button.addEventListener('pointerleave', end);
+  button.addEventListener('lostpointercapture', end);
 }
+
+let lookPointerId = null;
+let lastLookX = 0;
+let lastLookY = 0;
+canvas.addEventListener('pointerdown', event => {
+  if (!started || event.button > 0) return;
+  lookPointerId = event.pointerId;
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', event => {
+  if (event.pointerId !== lookPointerId) return;
+  const sensitivity = event.pointerType === 'touch' ? 0.006 : 0.004;
+  yaw -= (event.clientX - lastLookX) * sensitivity;
+  pitch = THREE.MathUtils.clamp(pitch - (event.clientY - lastLookY) * sensitivity, -1.2, 1.05);
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  camera.rotation.set(pitch, yaw, 0, 'YXZ');
+});
+const stopLooking = event => {
+  if (event.pointerId === lookPointerId) lookPointerId = null;
+};
+canvas.addEventListener('pointerup', stopLooking);
+canvas.addEventListener('pointercancel', stopLooking);
 
 function nearestInteractions() {
   nearestAction = null;
@@ -488,11 +539,8 @@ function animate() {
     let right = (keys.KeyD || keys.ArrowRight || touchDirs.has('right') ? 1 : 0) - (keys.KeyA || keys.ArrowLeft || touchDirs.has('left') ? 1 : 0);
     const moving = forward !== 0 || right !== 0;
     if (moving) {
-      const cameraForward = new THREE.Vector3();
-      camera.getWorldDirection(cameraForward);
-      cameraForward.y = 0;
-      cameraForward.normalize();
-      const cameraRight = new THREE.Vector3().crossVectors(cameraForward, camera.up).normalize();
+      const cameraForward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const cameraRight = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
       const move = new THREE.Vector3();
       move.addScaledVector(cameraForward, forward).addScaledVector(cameraRight, right);
       move.normalize().multiplyScalar(dt * 2.25);
@@ -500,13 +548,10 @@ function animate() {
       player.position.x = THREE.MathUtils.clamp(player.position.x, -4.35, 4.35);
       player.position.z = THREE.MathUtils.clamp(player.position.z, -4.05, 4.05);
       player.rotation.y = Math.atan2(move.x, move.z);
+      camera.position.set(player.position.x, 1.62, player.position.z);
       walkPhase += dt * 6;
       legs[0].rotation.x = Math.sin(walkPhase) * 0.38;
       legs[1].rotation.x = -Math.sin(walkPhase) * 0.38;
-
-      const targetCamera = player.position.clone().add(new THREE.Vector3(8.5, 7.8, 10.2));
-      camera.position.lerp(targetCamera, 1 - Math.pow(0.001, dt));
-      controls.target.lerp(player.position.clone().add(new THREE.Vector3(0, 1.1, 0)), 1 - Math.pow(0.001, dt));
     }
     body.position.y = 0.78 + (moving ? Math.abs(Math.sin(walkPhase * 8)) * 0.025 : 0);
     nearestInteractions();
@@ -523,7 +568,6 @@ function animate() {
     }
   }
 
-  controls.update();
   renderer.render(scene, camera);
 }
 
